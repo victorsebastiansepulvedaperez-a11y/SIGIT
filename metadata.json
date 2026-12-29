@@ -1,0 +1,6 @@
+{
+  "name": "SIGIT — Plataforma Integral de Soporte e Inventario Escolar",
+  "description": "Sistema unificado de gestión de tickets de soporte, inventario y pedidos de Enlaces, agenda de salas con Google Calendar, reportes PDF, estadísticas en tiempo real y asistente con IA.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

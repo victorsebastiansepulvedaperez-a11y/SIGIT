@@ -1,0 +1,286 @@
+-- WARNING: This schema is for context only and is not meant to be run.
+-- Table order and constraints may not be valid for execution.
+
+CREATE TABLE public.BD.sigitpractica (
+  ID_Ticket text,
+  Fecha_Creacion text,
+  Hora_Creacion text,
+  Solicitante_Nombre text,
+  Solicitante_Email text,
+  Sector text,
+  Curso text,
+  Enlace_Evidencia text,
+  Detalle_Problema text,
+  Prioridad text,
+  Estado text,
+  Categoria text,
+  Fecha_Ultima_Actualizacion text,
+  Asignado_A text,
+  Fecha_Cierre text,
+  Resolucion_Notas text
+);
+CREATE TABLE public.authorized_users (
+  email text NOT NULL CHECK (email = lower(TRIM(BOTH FROM email))),
+  full_name text NOT NULL DEFAULT ''::text,
+  role text NOT NULL DEFAULT 'user'::text CHECK (role = ANY (ARRAY['user'::text, 'support'::text, 'admin'::text])),
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT authorized_users_pkey PRIMARY KEY (email)
+);
+CREATE TABLE public.profiles (
+  id uuid NOT NULL,
+  email text NOT NULL UNIQUE,
+  full_name text NOT NULL DEFAULT ''::text,
+  role text NOT NULL DEFAULT 'user'::text CHECK (role = ANY (ARRAY['user'::text, 'support'::text, 'admin'::text])),
+  is_active boolean NOT NULL DEFAULT false,
+  phone text,
+  job_title text,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT profiles_pkey PRIMARY KEY (id),
+  CONSTRAINT profiles_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id)
+);
+CREATE TABLE public.tickets (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  ticket_number text NOT NULL DEFAULT ('TICKET-'::text || lpad((nextval('ticket_number_seq'::regclass))::text, 5, '0'::text)) UNIQUE,
+  requester_id uuid NOT NULL,
+  requester_name text NOT NULL,
+  requester_email text NOT NULL,
+  sector text NOT NULL,
+  course text,
+  detail text NOT NULL,
+  priority text NOT NULL DEFAULT 'Media'::text CHECK (priority = ANY (ARRAY['Baja'::text, 'Media'::text, 'Alta'::text, 'Urgente'::text])),
+  category text NOT NULL,
+  status text NOT NULL DEFAULT 'Abierto'::text CHECK (status = ANY (ARRAY['Abierto'::text, 'En Progreso'::text, 'En Espera'::text, 'Resuelto'::text, 'Cerrado'::text])),
+  assigned_to uuid,
+  resolution_notes text,
+  evidence_path text,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  closed_at timestamp with time zone,
+  edit_count_support smallint NOT NULL DEFAULT 0 CHECK (edit_count_support >= 0 AND edit_count_support <= 1),
+  edit_count_admin integer NOT NULL DEFAULT 0,
+  deleted_at timestamp with time zone,
+  deleted_by uuid,
+  legacy_source_row bigint,
+  legacy_evidence_url text,
+  legacy_assigned_to text,
+  CONSTRAINT tickets_pkey PRIMARY KEY (id),
+  CONSTRAINT tickets_requester_id_fkey FOREIGN KEY (requester_id) REFERENCES public.profiles(id),
+  CONSTRAINT tickets_assigned_to_fkey FOREIGN KEY (assigned_to) REFERENCES public.profiles(id),
+  CONSTRAINT tickets_deleted_by_fkey FOREIGN KEY (deleted_by) REFERENCES public.profiles(id)
+);
+CREATE TABLE public.inventory (
+  id text NOT NULL,
+  name text NOT NULL,
+  brand text,
+  model text,
+  borrowed_quantity integer NOT NULL DEFAULT 0 CHECK (borrowed_quantity >= 0),
+  available_quantity integer NOT NULL DEFAULT 0 CHECK (available_quantity >= 0),
+  status text NOT NULL DEFAULT 'Prestado'::text,
+  updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT inventory_pkey PRIMARY KEY (id)
+);
+CREATE TABLE public.resource_requests (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  request_number text NOT NULL DEFAULT ('PEDIDO-'::text || lpad((nextval('resource_request_number_seq'::regclass))::text, 4, '0'::text)) UNIQUE,
+  requester_id uuid NOT NULL,
+  requester_name text NOT NULL,
+  requester_email text NOT NULL,
+  requester_phone text NOT NULL,
+  requester_job_title text NOT NULL,
+  office_course text NOT NULL,
+  product_id text NOT NULL,
+  product_name text NOT NULL,
+  quantity integer NOT NULL CHECK (quantity > 0),
+  usage_location text NOT NULL,
+  status text NOT NULL DEFAULT 'Pendiente'::text CHECK (status = ANY (ARRAY['Pendiente'::text, 'Procesando'::text, 'Aprobado'::text, 'Entregado'::text, 'Rechazado'::text, 'Cancelado'::text, 'Devuelto'::text])),
+  admin_description text,
+  admin_attachments text,
+  delivery_condition text,
+  actual_delivery_date date,
+  delivery_confirmed_by text,
+  return_due_date date,
+  delivery_notes text,
+  actual_return_date date,
+  return_notes text,
+  evidence_path text,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT resource_requests_pkey PRIMARY KEY (id),
+  CONSTRAINT resource_requests_requester_id_fkey FOREIGN KEY (requester_id) REFERENCES public.profiles(id),
+  CONSTRAINT resource_requests_product_id_fkey FOREIGN KEY (product_id) REFERENCES public.inventory(id)
+);
+CREATE TABLE public.chat_messages (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  sender_id uuid NOT NULL,
+  recipient_id uuid NOT NULL,
+  message text NOT NULL CHECK (length(TRIM(BOTH FROM message)) >= 1 AND length(TRIM(BOTH FROM message)) <= 5000),
+  read_at timestamp with time zone,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT chat_messages_pkey PRIMARY KEY (id),
+  CONSTRAINT chat_messages_sender_id_fkey FOREIGN KEY (sender_id) REFERENCES public.profiles(id),
+  CONSTRAINT chat_messages_recipient_id_fkey FOREIGN KEY (recipient_id) REFERENCES public.profiles(id)
+);
+CREATE TABLE public.reports (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  title text NOT NULL,
+  year integer NOT NULL,
+  category text NOT NULL,
+  storage_path text NOT NULL UNIQUE,
+  mime_type text,
+  uploaded_by uuid NOT NULL,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT reports_pkey PRIMARY KEY (id),
+  CONSTRAINT reports_uploaded_by_fkey FOREIGN KEY (uploaded_by) REFERENCES public.profiles(id)
+);
+CREATE TABLE public.support_notification_emails (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  email text NOT NULL CHECK (email = lower(TRIM(BOTH FROM email)) AND length(email) >= 3 AND length(email) <= 320),
+  label text NOT NULL CHECK (length(TRIM(BOTH FROM label)) >= 1 AND length(TRIM(BOTH FROM label)) <= 120),
+  active boolean NOT NULL DEFAULT true,
+  CONSTRAINT support_notification_emails_pkey PRIMARY KEY (id)
+);
+CREATE TABLE public.test_evidence_settings (
+  id smallint NOT NULL DEFAULT 1 CHECK (id = 1),
+  drive_folder_id text NOT NULL CHECK (length(TRIM(BOTH FROM drive_folder_id)) >= 10 AND length(TRIM(BOTH FROM drive_folder_id)) <= 200),
+  updated_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT test_evidence_settings_pkey PRIMARY KEY (id)
+);
+CREATE TABLE public.ticket_history (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  ticket_id uuid NOT NULL,
+  actor_id uuid,
+  actor_email text NOT NULL,
+  action text NOT NULL CHECK (action = ANY (ARRAY['created'::text, 'edited'::text, 'status_changed'::text, 'closed'::text, 'assigned'::text, 'resolution_notes_changed'::text, 'deleted'::text])),
+  old_values jsonb,
+  new_values jsonb,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT ticket_history_pkey PRIMARY KEY (id),
+  CONSTRAINT ticket_history_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES public.tickets(id),
+  CONSTRAINT ticket_history_actor_id_fkey FOREIGN KEY (actor_id) REFERENCES public.profiles(id)
+);
+CREATE TABLE public.enlaces_bookings (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  start_at timestamp with time zone NOT NULL UNIQUE,
+  end_at timestamp with time zone NOT NULL,
+  requester_id uuid NOT NULL,
+  requester_name text NOT NULL,
+  requester_email text NOT NULL,
+  reason text NOT NULL CHECK (length(TRIM(BOTH FROM reason)) >= 1 AND length(TRIM(BOTH FROM reason)) <= 500),
+  status text NOT NULL DEFAULT 'pending'::text CHECK (status = ANY (ARRAY['pending'::text, 'confirmed'::text])),
+  google_event_id text UNIQUE,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT enlaces_bookings_pkey PRIMARY KEY (id),
+  CONSTRAINT enlaces_bookings_requester_id_fkey FOREIGN KEY (requester_id) REFERENCES auth.users(id)
+);
+CREATE TABLE public.legacy_tickets (
+  source_row bigint NOT NULL,
+  legacy_ticket_id text,
+  created_date text,
+  created_time text,
+  requester_name text,
+  requester_email text,
+  sector text,
+  course text,
+  evidence_url text,
+  detail text,
+  priority text,
+  status text,
+  category text,
+  updated_at text,
+  assigned_to text,
+  closed_at text,
+  resolution_notes text,
+  imported_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT legacy_tickets_pkey PRIMARY KEY (source_row)
+);
+CREATE TABLE public.legacy_authorized_users (
+  source_row bigint NOT NULL,
+  email text,
+  role text,
+  full_name text,
+  imported_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT legacy_authorized_users_pkey PRIMARY KEY (source_row)
+);
+CREATE TABLE public.legacy_resource_requests (
+  source_row bigint NOT NULL,
+  legacy_request_id text,
+  product_id text,
+  product_name text,
+  requester_name text,
+  requested_date text,
+  requested_time text,
+  requester_email text,
+  requester_phone text,
+  requester_job_title text,
+  office_course text,
+  quantity text,
+  usage_location text,
+  status text,
+  admin_description text,
+  admin_attachments text,
+  delivery_condition text,
+  actual_delivery_date text,
+  delivery_confirmed_by text,
+  delivery_notes text,
+  actual_return_date text,
+  return_notes text,
+  updated_at text,
+  return_due_date text,
+  evidence_url text,
+  imported_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT legacy_resource_requests_pkey PRIMARY KEY (source_row)
+);
+CREATE TABLE public.legacy_chat_messages (
+  source_row bigint NOT NULL,
+  legacy_message_id text,
+  sent_at text,
+  sender_email text,
+  recipient_email text,
+  message text,
+  read_at text,
+  imported_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT legacy_chat_messages_pkey PRIMARY KEY (source_row)
+);
+CREATE TABLE public.legacy_inventory (
+  product_id text NOT NULL,
+  product_name text,
+  source_rows bigint NOT NULL DEFAULT 0,
+  first_seen_at text,
+  last_seen_at text,
+  imported_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT legacy_inventory_pkey PRIMARY KEY (product_id)
+);
+CREATE TABLE public.ticket_resolution_notification_outbox (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  ticket_id uuid NOT NULL,
+  payload jsonb NOT NULL,
+  status text NOT NULL DEFAULT 'pending'::text CHECK (status = ANY (ARRAY['pending'::text, 'processing'::text, 'sent'::text])),
+  attempts integer NOT NULL DEFAULT 0 CHECK (attempts >= 0),
+  available_at timestamp with time zone NOT NULL DEFAULT now(),
+  locked_until timestamp with time zone,
+  last_error text,
+  sent_at timestamp with time zone,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT ticket_resolution_notification_outbox_pkey PRIMARY KEY (id),
+  CONSTRAINT ticket_resolution_notification_outbox_ticket_id_fkey FOREIGN KEY (ticket_id) REFERENCES public.tickets(id)
+);
+CREATE TABLE public.ticket_evidence_cleanup (
+  storage_path text NOT NULL,
+  queued_at timestamp with time zone NOT NULL DEFAULT now(),
+  CONSTRAINT ticket_evidence_cleanup_pkey PRIMARY KEY (storage_path)
+);
+CREATE TABLE public.user_notifications (
+  id uuid NOT NULL DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL,
+  kind text NOT NULL CHECK (kind = ANY (ARRAY['ticket_created'::text, 'ticket_assigned'::text, 'ticket_status'::text, 'ticket_edited'::text, 'resource_request_created'::text, 'resource_request_status'::text, 'booking_confirmed'::text])),
+  title text NOT NULL CHECK (length(TRIM(BOTH FROM title)) >= 1 AND length(TRIM(BOTH FROM title)) <= 160),
+  body text NOT NULL CHECK (length(TRIM(BOTH FROM body)) >= 1 AND length(TRIM(BOTH FROM body)) <= 500),
+  target_page text NOT NULL CHECK (target_page = ANY (ARRAY['tickets'::text, 'resources'::text, 'agendas'::text])),
+  target_id uuid,
+  created_at timestamp with time zone NOT NULL DEFAULT now(),
+  read_at timestamp with time zone,
+  CONSTRAINT user_notifications_pkey PRIMARY KEY (id),
+  CONSTRAINT user_notifications_user_id_fkey FOREIGN KEY (user_id) REFERENCES public.profiles(id)
+);
